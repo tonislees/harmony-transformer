@@ -1,0 +1,6 @@
+requests
+tqdm
+symusic
+miditok
+music21
+torch
