@@ -1,41 +1,34 @@
-"""Toy tokenizer. A piece is a header plus a list of notes.
+"""Step 2: notes <-> numbers.
 
-Note = (part, bar, pos, pitch, dur)
-  part  0..N   which instrument line
-  bar   0..    bar number
-  pos   0..15  position in the bar (16th-note grid, assumes 4/4)
-  pitch 0..127 MIDI pitch
-  dur   1..16  length in 16ths
-
-Tokens are plain strings, e.g. "KEY_C", "MODE_major", "BAR_0", "POS_4", "PART_1", "PITCH_60", "DUR_4".
-One note = 5 tokens (PART, BAR, POS, PITCH, DUR), sorted by time.
+One note = one row of 5 integers: [part, bar, pos, pitch, dur].
+Each field has its own small "vocabulary" (its own embedding table in the model).
+Every field has one extra id, PAD, used for "no note": it is the start row and the end/padding.
 """
+from .config import MAX_PARTS, MAX_BARS, SLOTS_PER_BAR, MAX_DUR, SEQ_LEN
 
-def encode(notes, key="C", mode="major", time_sig="4/4"):
-    tokens = ["<bos>", f"KEY_{key}", f"MODE_{mode}", f"TS_{time_sig}"]
+SIZES = [MAX_PARTS, MAX_BARS, SLOTS_PER_BAR, 128, MAX_DUR]   # how many real values each field has
+VOCAB = [s + 1 for s in SIZES]                                # +1 for PAD
+PAD_ROW = list(SIZES)                                         # PAD id = the last id of each field
+
+
+def encode(notes):
+    """list of (part, bar, pos, pitch, dur)  ->  SEQ_LEN rows of 5 ints."""
+    rows = [PAD_ROW]                                           # row 0 = start marker
     for part, bar, pos, pitch, dur in sorted(notes, key=lambda n: (n[1], n[2], n[0], n[3])):
-        tokens += [f"PART_{part}", f"BAR_{bar}", f"POS_{pos}", f"PITCH_{pitch}", f"DUR_{dur}"]
-    tokens.append("<eos>")
-    return tokens
-
-
-def decode(tokens):
-    header, notes = {}, []
-    cur = {}
-    for t in tokens:
-        if t in ("<bos>", "<eos>"):
+        if part >= MAX_PARTS or bar >= MAX_BARS:               # outside what we support: skip
             continue
-        name, _, val = t.partition("_")
-        if name in ("KEY", "MODE", "TS"):
-            header[name] = val
-        elif name in ("PART", "BAR", "POS", "PITCH", "DUR"):
-            cur[name] = int(val)
-            if name == "DUR":
-                notes.append((cur["PART"], cur["BAR"], cur["POS"], cur["PITCH"], cur["DUR"]))
-                cur = {}
-    return header, notes
+        rows.append([part, bar, pos, pitch, min(dur, MAX_DUR) - 1])   # dur stored as 0..31
+    rows = rows[:SEQ_LEN]
+    rows += [PAD_ROW] * (SEQ_LEN - len(rows))                  # pad up to a fixed length
+    return rows
 
 
-def build_vocab(token_lists):
-    vocab = ["<pad>"] + sorted({t for ts in token_lists for t in ts})
-    return {t: i for i, t in enumerate(vocab)}
+def decode(rows):
+    """rows of 5 ints -> list of (part, bar, pos, pitch, dur). Stops at the first PAD row after the start."""
+    notes = []
+    for row in rows[1:]:                                       # skip the start row
+        if row[0] == PAD_ROW[0]:                               # PAD in the part field = end of piece
+            break
+        part, bar, pos, pitch, dur = row
+        notes.append((part, bar, pos, pitch, dur + 1))
+    return notes

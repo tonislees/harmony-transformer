@@ -4,3 +4,4 @@ symusic
 miditok
 music21
 torch
+pytest
