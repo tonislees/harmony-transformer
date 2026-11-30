@@ -1,18 +1,27 @@
 """Step 4: load many files, tokenize them, stack into one big tensor (cached on disk)."""
-from glob import glob
+import csv
 import torch
 from tqdm import tqdm
-from .config import DATA_DIR, MAX_FILES
+from .config import DATA_DIR, MAX_FILES, SUBSET
 from .data import load_notes
 from .tokenizer import encode
 
 
+def subset_files(subset=SUBSET):
+    """Paths of the .mxl files in one PDMX subset (PDMX.csv has a True/False column per subset)."""
+    with open(DATA_DIR / "PDMX.csv", newline="", encoding="utf-8") as f:
+        return [DATA_DIR / row["mxl"][2:]                      # "./mxl/1/11/Qm.mxl" -> data/mxl/1/11/Qm.mxl
+                for row in csv.DictReader(f)
+                if row["subset:" + subset] == "True" and row["mxl"].startswith("./mxl/")]   # skip rows with no file ("NA")
+
+
 def get_data(max_files=MAX_FILES):
     """Returns a LongTensor of shape (num_pieces, SEQ_LEN, 5)."""
-    cache = DATA_DIR / f"cache_{max_files}.pt"
+    cache = DATA_DIR / f"cache_{SUBSET}_{max_files}.pt"
     if cache.exists():
         return torch.load(cache)
-    paths = sorted(glob(str(DATA_DIR / "mxl" / "**" / "*.mxl"), recursive=True))[:max_files]
+    paths = [p for p in subset_files() if p.exists()][:max_files]   # only files we have unpacked
+    print(f"{len(paths)} files found for subset '{SUBSET}'")
     pieces = []
     for p in tqdm(paths, desc="reading scores"):
         try:

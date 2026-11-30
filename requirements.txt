@@ -5,3 +5,6 @@ miditok
 music21
 torch
 pytest
+pandas
+matplotlib
+ipykernel

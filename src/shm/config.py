@@ -24,3 +24,4 @@ BATCH_SIZE = 32
 EPOCHS = 10
 LR = 3e-4
 MAX_FILES = 2000                    # how many .mxl files to load (raise later)
+SUBSET = "rated_deduplicated"       # which PDMX subset to train on (a "subset:..." column in PDMX.csv)
