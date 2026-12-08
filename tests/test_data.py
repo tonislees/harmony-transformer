@@ -1,6 +1,6 @@
 from glob import glob
 from shm.config import DATA_DIR
-from shm.data import load_notes
+from shm.data.old_notes import load_notes
 
 def test_load_one_file():
     paths = glob(str(DATA_DIR / "mxl" / "**" / "*.mxl"), recursive=True)

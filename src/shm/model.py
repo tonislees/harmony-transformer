@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from .config import D_MODEL, N_HEADS, N_LAYERS, DROPOUT, SEQ_LEN
-from .tokenizer import VOCAB
+from shm.tokenizers.base import VOCAB
 
 
 class SHM(nn.Module):

@@ -2,7 +2,7 @@
 import torch
 from torch.utils.data import DataLoader
 from .config import BATCH_SIZE, EPOCHS, LR, DATA_DIR
-from .dataset import get_data
+from .data.dataset import get_data
 from .model import SHM
 
 

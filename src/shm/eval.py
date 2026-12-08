@@ -5,10 +5,10 @@
 import math
 from collections import Counter
 from music21 import converter
-from .dataset import get_data
+from .data.dataset import get_data
 from .decoder import write_musicxml
 from .generate import load_model, generate_notes
-from .tokenizer import decode
+from shm.tokenizers.base import decode
 
 
 def pitch_class_entropy(notes):

@@ -3,7 +3,7 @@ from pathlib import Path
 import torch
 from .config import SEQ_LEN, DATA_DIR
 from .model import SHM
-from .tokenizer import PAD_ROW, decode
+from shm.tokenizers.base import PAD_ROW, decode
 from .decoder import write_musicxml
 
 

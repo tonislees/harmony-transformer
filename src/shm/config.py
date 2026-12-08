@@ -19,6 +19,9 @@ N_HEADS = 4
 N_LAYERS = 4
 DROPOUT = 0.1
 
+# --- data ---
+MIN_NOTES = 16                      # how many notes does a piece minimally have to have
+
 # --- training ---
 BATCH_SIZE = 32
 EPOCHS = 10

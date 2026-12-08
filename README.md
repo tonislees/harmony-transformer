@@ -70,10 +70,10 @@ scripts/download_pdmx.py   download PDMX from Zenodo (resumable)
 scripts/stats.py           count files in data/
 scripts/peek.py            print the time signature, key and first notes of one .mxl song
 src/shm/config.py          all the numbers (grid size, model size, epochs)
-src/shm/data.py            .mxl file -> list of notes
-src/shm/tokenizer.py       notes <-> rows of 5 integers (one note per position)
+src/shm/data/              piece.py (shared music format), piece_store.py (pieces on disk),
+                           loaders/ (dataset files -> pieces), dataset.py (training data)
+src/shm/tokenizers/        pieces <-> rows of integers (note_row, MidiTok formats)
 src/shm/decoder.py         notes -> MusicXML file
-src/shm/dataset.py         load many files into one cached tensor
 src/shm/model.py           the small transformer
 src/shm/train.py           training loop
 src/shm/generate.py        write a new piece
@@ -86,7 +86,6 @@ data/                      datasets (not in git)
 ## Quick start
 
 ```
-pip install -r requirements.txt
 pip install -e .
 python scripts/download_pdmx.py csv mxl mid subset   # re-run after a failure, it resumes
 cd data && tar -xzf mxl.tar.gz && cd ..

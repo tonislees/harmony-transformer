@@ -2,9 +2,9 @@
 import csv
 import torch
 from tqdm import tqdm
-from .config import DATA_DIR, MAX_FILES, SUBSET
-from .data import load_notes
-from .tokenizer import encode
+from shm.config import DATA_DIR, MAX_FILES, SUBSET
+from shm.data.old_notes import load_notes
+from shm.tokenizers.base import encode
 
 
 def subset_files(subset=SUBSET):
