@@ -11,7 +11,9 @@ The music21 library does the hard part: the XML only lists the notes in order, a
 adds up the lengths to work out when each note starts (its "offset", counted in beats).
 """
 from music21 import converter
-from shm.config import SLOTS_PER_BEAT, SLOTS_PER_BAR
+
+SLOTS_PER_BEAT = 4
+SLOTS_PER_BAR = 4 * SLOTS_PER_BEAT   # 4/4 only
 
 
 def make_row(part_number, item, pitch):

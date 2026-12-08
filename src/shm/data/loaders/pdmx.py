@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from music21 import bar, converter, harmony, instrument, key, meter, spanner, stream
 
-from shm.config import DATA_DIR, SUBSET
+from shm.config import DATA_DIR
 from shm.data.loaders.base import PieceLoader
 from shm.data.piece import TICKS_PER_BEAT, Piece
 
@@ -22,12 +22,16 @@ class PdmxLoader(PieceLoader):
 
     name = "pdmx"
 
-    def __init__(self, subset: str = SUBSET):
-        """subset: which "subset:..." column of PDMX.csv to use."""
+    def __init__(self, subset: str = "rated_deduplicated"):
+        """subset: e.g. "rated" or "no_license_conflict". Found in data/subset_paths/<subset>.txt, or else PDMX.csv."""
         super().__init__()
         self.subset = subset
 
     def paths(self) -> list[Path]:
+        listing = DATA_DIR / "subset_paths" / f"{self.subset}.txt"
+        if listing.exists():                                          # "./data/1/11/Qm.json" -> "mxl/1/11/Qm.mxl"
+            names = [line.replace("./data/", "mxl/").replace(".json", ".mxl") for line in listing.read_text().split()]
+            return [DATA_DIR / name for name in names if (DATA_DIR / name).exists()]
         with open(DATA_DIR / "PDMX.csv", newline="", encoding="utf-8") as f:
             paths = [DATA_DIR / row["mxl"] for row in csv.DictReader(f)   # "./mxl/1/11/Qm.mxl"
                      if row["subset:" + self.subset] == "True" and row["mxl"].startswith("./mxl/")]   # "NA" = no file

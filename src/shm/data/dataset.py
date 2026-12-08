@@ -1,35 +1,48 @@
-"""Step 4: load many files, tokenize them, stack into one big tensor (cached on disk)."""
-import csv
+from collections import Counter
+from collections.abc import Iterable
+
 import torch
+from torch.nn.utils.rnn import pad_sequence
+from torch.utils.data import Dataset
 from tqdm import tqdm
-from shm.config import DATA_DIR, MAX_FILES, SUBSET
-from shm.data.old_notes import load_notes
-from shm.tokenizers.base import encode
+
+from shm.config import MusicConfig
+from shm.data.piece import Piece
+from shm.data.segments import SegmentConfig, cut_segments
+from shm.tokenizers.base import SymMusicTokenizer
 
 
-def subset_files(subset=SUBSET):
-    """Paths of the .mxl files in one PDMX subset (PDMX.csv has a True/False column per subset)."""
-    with open(DATA_DIR / "PDMX.csv", newline="", encoding="utf-8") as f:
-        return [DATA_DIR / row["mxl"][2:]                      # "./mxl/1/11/Qm.mxl" -> data/mxl/1/11/Qm.mxl
-                for row in csv.DictReader(f)
-                if row["subset:" + subset] == "True" and row["mxl"].startswith("./mxl/")]   # skip rows with no file ("NA")
+class SegmentDataset(Dataset[torch.Tensor]):
+    """Training examples for a DataLoader: dataset[i] is one tokenized segment, a tensor of shape (time, n_fields).
+
+    All pieces are cut and tokenized at the start and kept in memory. Segments longer than seq_len rows are dropped.
+    Examples have different lengths, so the DataLoader needs make_batch as its collate_fn.
+    """
+
+    def __init__(self, pieces: Iterable[Piece], tok: SymMusicTokenizer, music: MusicConfig, segments: SegmentConfig,
+                 seq_len: int):
+        self.examples: list[torch.Tensor] = []
+        self.skipped = Counter()   # how many bars were dropped and why, {reason: bars}
+        for piece in tqdm(pieces, desc="tokenizing"):
+            for segment in cut_segments(piece, music, segments, self.skipped):
+                rows = tok.encode(segment)
+                if len(rows) > seq_len:
+                    self.skipped[f"longer than {seq_len} rows"] += len(segment.bars)
+                else:
+                    self.examples.append(torch.tensor(rows, dtype=torch.int32))
+        if not self.examples:
+            raise ValueError(f"no examples left, use more pieces. Skipped bars: {dict(self.skipped)}")
+
+    def __len__(self) -> int:
+        return len(self.examples)
+
+    def __getitem__(self, i: int) -> torch.Tensor:
+        return self.examples[i]
 
 
-def get_data(max_files=MAX_FILES):
-    """Returns a LongTensor of shape (num_pieces, SEQ_LEN, 5)."""
-    cache = DATA_DIR / f"cache_{SUBSET}_{max_files}.pt"
-    if cache.exists():
-        return torch.load(cache)
-    paths = [p for p in subset_files() if p.exists()][:max_files]   # only files we have unpacked
-    print(f"{len(paths)} files found for subset '{SUBSET}'")
-    pieces = []
-    for p in tqdm(paths, desc="reading scores"):
-        try:
-            notes = load_notes(p)
-        except Exception:                                 # some files are broken: just skip them
-            continue
-        if len(notes) >= 16:                              # skip nearly-empty pieces
-            pieces.append(torch.tensor(encode(notes)))
-    data = torch.stack(pieces)
-    torch.save(data, cache)
-    return data
+def make_batch(examples: list[torch.Tensor], pad_row: list[int]) -> torch.Tensor:
+    """Examples -> (batch, time, n_fields). Short ones are filled up with pad_row."""
+    lengths = torch.tensor([len(e) for e in examples])
+    batch = pad_sequence(examples, batch_first=True).long()
+    batch[torch.arange(batch.shape[1]) >= lengths[:, None]] = torch.tensor(pad_row)
+    return batch

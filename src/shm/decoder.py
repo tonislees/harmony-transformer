@@ -1,17 +1,26 @@
-"""Step 3: notes -> MusicXML file (that you can open in MuseScore)."""
-from music21 import stream, note
-from .config import SLOTS_PER_BEAT, SLOTS_PER_BAR
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+from music21 import meter, note, stream
+
+from shm.data.piece import TICKS_PER_BEAT, Piece
 
 
-def write_musicxml(notes, path):
+def write_musicxml(piece: Piece, path: str | Path) -> None:
+    """Piece -> MusicXML file (that you can open in MuseScore). All bars must be full."""
     score = stream.Score()
-    parts = {}                                            # one music21 Part per instrument id
-    for part_id, bar, pos, pitch, dur in notes:
-        if part_id not in parts:
-            parts[part_id] = stream.Part()
-            score.insert(0, parts[part_id])
-        start_slots = bar * SLOTS_PER_BAR + pos
-        n = note.Note(pitch)
-        n.quarterLength = dur / SLOTS_PER_BEAT            # slots -> beats
-        parts[part_id].insert(start_slots / SLOTS_PER_BEAT, n)
+    for number in np.unique(piece.part):
+        part = stream.Part()
+        previous = None
+        for tick, *signature in piece.bars.tolist():
+            if signature != previous:
+                part.insert(Fraction(tick, TICKS_PER_BEAT), meter.TimeSignature("{}/{}".format(*signature)))
+            previous = signature
+        mine = piece.part == number
+        for start, duration, pitch in zip(piece.start[mine].tolist(), piece.duration[mine].tolist(),
+                                          piece.pitch[mine].tolist()):
+            part.insert(Fraction(start, TICKS_PER_BEAT),
+                        note.Note(pitch, quarterLength=Fraction(duration, TICKS_PER_BEAT)))
+        score.insert(0, part)
     score.write("musicxml", fp=str(path))

@@ -71,7 +71,7 @@ class SymMusicTokenizer(ABC):
         return bool(row[0] == self.eos_row[0])
 
     def encode(self, piece: Piece) -> np.ndarray:
-        """Piece -> ints of shape (time, n_fields): BOS row, music, EOS row. No padding or cutting to SEQ_LEN.
+        """Piece -> ints of shape (time, n_fields): BOS row, music, EOS row. No padding or cutting.
 
         A pickup becomes a full bar that starts with silence.
         Raises ValueError if the piece has bars or time signatures the tokenizer does not support.

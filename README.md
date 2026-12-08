@@ -66,14 +66,17 @@ scores. Optional: a small blind test with people who read music.
 ## Repo
 
 ```
-scripts/download_pdmx.py   download PDMX from Zenodo (resumable)
+scripts/download_pdmx_subset.py   download only some scores of one subset, needs nothing else
+scripts/download_pdmx.py   download whole PDMX files from Zenodo (resumable)
 scripts/stats.py           count files in data/
 scripts/peek.py            print the time signature, key and first notes of one .mxl song
-src/shm/config.py          all the numbers (grid size, model size, epochs)
+src/shm/config.py          DATA_DIR, MusicConfig (grid, parts, bars), model and training numbers
 src/shm/data/              piece.py (shared music format), piece_store.py (pieces on disk),
-                           loaders/ (dataset files -> pieces), dataset.py (training data)
+                           loaders/ (dataset files -> pieces),
+                           split.py (train/validation/test), segments.py (pieces -> 16-bar segments),
+                           dataset.py (segments -> token batches)
 src/shm/tokenizers/        pieces <-> rows of integers (note_row, MidiTok formats)
-src/shm/decoder.py         notes -> MusicXML file
+src/shm/decoder.py         piece -> MusicXML file
 src/shm/model.py           the small transformer
 src/shm/train.py           training loop
 src/shm/generate.py        write a new piece
@@ -87,8 +90,8 @@ data/                      datasets (not in git)
 
 ```
 pip install -e .
-python scripts/download_pdmx.py csv mxl mid subset   # re-run after a failure, it resumes
-cd data && tar -xzf mxl.tar.gz && cd ..
+python scripts/download_pdmx_subset.py --max-files 500   # 0 = the whole subset
+python -c "from shm.config import DATA_DIR; from shm.data.loaders.pdmx import PdmxLoader; PdmxLoader().save(DATA_DIR / 'pieces/pdmx')"
 python scripts/peek.py
 pytest -q tests
 python -m shm.train

@@ -1,14 +1,26 @@
-"""All the numbers we may want to change live here."""
+"""What several modules share. Settings of one module live next to its code."""
+from dataclasses import dataclass
 from pathlib import Path
+
+from shm.data.piece import TICKS_PER_BEAT
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"   # <repo>/data
 
-# --- music grid ---
-SLOTS_PER_BEAT = 4                  # a beat is cut into 4 slots (16th notes)
-SLOTS_PER_BAR = 4 * SLOTS_PER_BEAT  # we only support 4/4 -> 16 slots per bar
-MAX_PARTS = 4                       # at most 4 instruments
-MAX_BARS = 16                       # only the first 16 bars of each piece
-MAX_DUR = 32                        # longest note = 32 slots (2 bars)
+
+@dataclass(frozen=True)
+class MusicConfig:
+    """What fits in one training example. Segments and tokenizers must get the same one, or notes get lost."""
+    slots_per_beat: int = 4   # the time grid: a beat is cut into 4 slots (16th notes)
+    max_parts: int = 4        # how many instruments
+    max_bars: int = 16        # how many bars
+    max_dur: int = 32         # the longest note, in slots (32 = 2 bars of 4/4)
+
+    def __post_init__(self):
+        if min(self.slots_per_beat, self.max_parts, self.max_bars, self.max_dur) < 1:
+            raise ValueError(f"all settings must be at least 1, got {self}")
+        if TICKS_PER_BEAT % self.slots_per_beat:
+            raise ValueError(f"slots_per_beat must divide {TICKS_PER_BEAT}, got {self.slots_per_beat}")
+
 
 # --- sequence ---
 SEQ_LEN = 256                       # rows per training example (1 start row + up to 255 notes)
@@ -19,12 +31,7 @@ N_HEADS = 4
 N_LAYERS = 4
 DROPOUT = 0.1
 
-# --- data ---
-MIN_NOTES = 16                      # how many notes does a piece minimally have to have
-
 # --- training ---
 BATCH_SIZE = 32
 EPOCHS = 10
 LR = 3e-4
-MAX_FILES = 2000                    # how many .mxl files to load (raise later)
-SUBSET = "rated_deduplicated"       # which PDMX subset to train on (a "subset:..." column in PDMX.csv)

@@ -7,7 +7,7 @@ import numpy as np
 from symusic import Note, Score, TimeSignature, Track
 from symusic.core import ScoreTick
 
-from shm.config import MAX_DUR, MAX_PARTS, SLOTS_PER_BEAT
+from shm.config import MusicConfig
 from shm.data.piece import TICKS_PER_BEAT, Piece, make_bars
 from shm.tokenizers.base import SymMusicTokenizer
 
@@ -41,13 +41,19 @@ class MidiTokTokenizer(SymMusicTokenizer):
         self.config: miditok.TokenizerConfig = tok.config
 
     @classmethod
-    def create(cls, format_name: str, **settings) -> Self:
-        """format_name = a MidiTok class name. settings = extra miditok.TokenizerConfig options, they win over ours."""
+    def create(cls, format_name: str, music: MusicConfig = MusicConfig(), **settings) -> Self:
+        """format_name = a MidiTok class name. settings = extra miditok.TokenizerConfig options, they win over ours.
+
+        music.max_bars is not used: MidiTok formats have no limit we need to set.
+        """
+        if music.max_dur % music.slots_per_beat:
+            raise ValueError(f"MidiTok needs max_dur to be a whole number of beats, got {music}")
         defaults = dict(
             special_tokens=["PAD", "BOS", "EOS"],
             use_programs=True,                                         # keep the parts, all in one sequence
-            programs=list(range(MAX_PARTS)),                       # notes in later parts are dropped
-            beat_res={(0, MAX_DUR // SLOTS_PER_BEAT): SLOTS_PER_BEAT}, # {(from beat to beat): slots per beat}
+            programs=list(range(music.max_parts)),                     # notes in later parts are dropped
+            # {(from beat, to beat): slots per beat}
+            beat_res={(0, music.max_dur // music.slots_per_beat): music.slots_per_beat},
             use_velocities=False,                                      # Piece has no loudness,
             use_tempos=False,                                          # and no tempo
             use_time_signatures=format_name not in FOUR_FOUR_ONLY,

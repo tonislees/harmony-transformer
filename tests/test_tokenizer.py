@@ -1,9 +1,10 @@
 """Every tokenizer has to pass the same tests. Add new ones to TOKENIZERS."""
 import numpy as np
 import pytest
+from shm.config import MusicConfig
 from shm.data.piece import TICKS_PER_BEAT, Piece, make_bars
 from shm.tokenizers.miditok_wrapper import MidiTokTokenizer
-from shm.tokenizers.note_row import NoteRowConfig, NoteRowTokenizer
+from shm.tokenizers.note_row import NoteRowTokenizer
 
 TOKENIZERS = {
     "note_row": NoteRowTokenizer,
@@ -107,6 +108,16 @@ def test_save_load(tok, tmp_path):
 
 
 def test_note_row_limits():
-    tok = NoteRowTokenizer(NoteRowConfig(max_parts=1, max_bars=1, max_dur=4))
+    tok = NoteRowTokenizer(MusicConfig(max_parts=1, max_bars=1, max_dur=4))
     back = tok.decode(tok.encode(make_piece([(0, 0.01, 3, 60), (1, 0, 1, 50), (0, 4, 1, 62)])))
     assert as_list(back) == [(0, 0, 60, TICKS_PER_BEAT)]   # snapped to the grid and shortened; the rest is dropped
+
+
+def test_music_config():
+    """Both kinds of tokenizer follow it: 8 slots per beat keep a 32nd note, and notes are cut at 4 beats."""
+    music = MusicConfig(slots_per_beat=8, max_dur=32)
+    piece = make_piece([(0, 0, 0.125, 60), (0, 0.125, 6, 62)])
+    for tok in (NoteRowTokenizer(music), MidiTokTokenizer.create("REMI", music)):
+        assert as_list(tok.decode(tok.encode(piece))) == [(0, 0, 60, 60), (60, 0, 62, 4 * TICKS_PER_BEAT)]
+    with pytest.raises(ValueError):
+        MusicConfig(slots_per_beat=7)

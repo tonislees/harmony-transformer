@@ -200,3 +200,12 @@ def test_stopped_run_does_not_look_finished(tmp_path):
         write_pieces(tmp_path / "pieces", stopped(), {})
     assert not (tmp_path / "pieces").exists()
     FakeLoader().save(tmp_path / "pieces")             # and we can just start again
+
+
+def test_pdmx_paths_without_csv(tmp_path, monkeypatch):
+    """The subset list is enough, and scores that are not on disk are left out."""
+    monkeypatch.setattr("shm.data.loaders.pdmx.DATA_DIR", tmp_path)
+    for name in ("subset_paths/rated.txt", "mxl/1/11/a.mxl"):
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).write_text("./data/1/11/a.json\n./data/1/11/b.json\n")
+    assert PdmxLoader("rated").paths() == [tmp_path / "mxl/1/11/a.mxl"]
