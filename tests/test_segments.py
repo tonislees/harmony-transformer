@@ -3,9 +3,9 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from shm.config import MusicConfig
+from shm.config import Config
 from shm.data.piece import Piece
-from shm.data.segments import SegmentConfig, cut_segments, take_bars, transpose_to_c
+from shm.data.segments import cut_segments, take_bars, transpose_to_c
 
 BAR = 1920
 
@@ -34,7 +34,7 @@ def test_two_two_and_mixed_signatures():
     assert cut_segments(make_piece([(2, 2)] * 8))[0].bars[:, 1:].tolist() == [[4, 4]] * 8
     mixed = make_piece([(4, 4)] * 4 + [(3, 4)] * 4)
     assert cut_segments(mixed) == []
-    segment, = cut_segments(mixed, config=SegmentConfig(time_signatures=((4, 4), (3, 4))))
+    segment, = cut_segments(mixed, Config(time_signatures=((4, 4), (3, 4))))
     assert segment.bars.tolist() == mixed.bars.tolist()
 
 
@@ -60,18 +60,17 @@ def test_keys_follow_the_segment():
 
 
 def test_skips():
-    def reasons(piece, music=MusicConfig(), **settings):
+    def reasons(piece, **settings):
         skipped = Counter()
-        assert cut_segments(piece, music, SegmentConfig(**settings), skipped) == []
+        assert cut_segments(piece, Config(**settings), skipped) == []
         return skipped
 
     piece = make_piece([(4, 4)] * 8, parts=5)
-    five_parts = MusicConfig(max_parts=5)
     assert reasons(piece) == {"too many parts": 8}
-    assert reasons(piece, five_parts, min_notes=33) == {"too few notes": 8}
+    assert reasons(piece, max_parts=5, min_notes=33) == {"too few notes": 8}
     piece.start[[1, 5]] += 40                                     # 2 of 32 notes = 6%
-    assert reasons(piece, five_parts) == {"off the grid": 8}
-    assert len(cut_segments(piece, five_parts, SegmentConfig(max_off_grid=0.1))) == 1
+    assert reasons(piece, max_parts=5) == {"off the grid": 8}
+    assert len(cut_segments(piece, Config(max_parts=5, max_off_grid=0.1))) == 1
 
 
 @pytest.mark.parametrize("sharps, tonic", [(0, 60), (1, 67), (2, 62), (-1, 65), (-3, 63), (6, 66), (-6, 66), (7, 61)])

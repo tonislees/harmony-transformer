@@ -68,20 +68,24 @@ scores. Optional: a small blind test with people who read music.
 ```
 scripts/download_pdmx_subset.py   download only some scores of one subset, needs nothing else
 scripts/download_pdmx.py   download whole PDMX files from Zenodo (resumable)
-scripts/stats.py           count files in data/
+scripts/build_pieces.py    downloaded scores -> data/pieces/pdmx, which training reads
 scripts/peek.py            print the time signature, key and first notes of one .mxl song
-src/shm/config.py          DATA_DIR, MusicConfig (grid, parts, bars), model and training numbers
+configs/                   one .toml file per experiment, with only what differs from the defaults in config.py
+slurm/                     job scripts for the UT Rocket cluster: sbatch slurm/train_job.sh --config medium
+logs/                      output of the Slurm jobs (not in git)
+src/shm/config.py          Config: all settings of an experiment in one place
 src/shm/data/              piece.py (shared music format), piece_store.py (pieces on disk),
                            loaders/ (dataset files -> pieces),
                            split.py (train/validation/test), segments.py (pieces -> 16-bar segments),
                            dataset.py (segments -> token batches)
 src/shm/tokenizers/        pieces <-> rows of integers (note_row, MidiTok formats)
-src/shm/decoder.py         piece -> MusicXML file
 src/shm/model.py           the small transformer
-src/shm/train.py           training loop
-src/shm/generate.py        write a new piece
-src/shm/eval.py            validity and pitch class entropy
-tests/                     small tests for tokenizer, data, model, decoder
+src/shm/coach.py           Coach: training loop, saving and resuming runs, loss history (history.json)
+src/shm/train.py           puts the data, model and Coach together
+src/shm/composer.py        Composer: writes new pieces with a trained model. write_musicxml: piece -> file
+src/shm/generate.py        write one new piece to a MusicXML file
+src/shm/eval.py            compare generated with real pieces (validity, METRICS such as pitch class entropy)
+tests/                     small tests for every module
 docs/                      guide and figures
 data/                      datasets (not in git)
 ```
@@ -91,22 +95,22 @@ data/                      datasets (not in git)
 ```
 pip install -e .
 python scripts/download_pdmx_subset.py --max-files 500   # 0 = the whole subset
-python -c "from shm.config import DATA_DIR; from shm.data.loaders.pdmx import PdmxLoader; PdmxLoader().save(DATA_DIR / 'pieces/pdmx')"
+python scripts/build_pieces.py                           # a minute or two for 500 scores
 python scripts/peek.py
 pytest -q tests
-python -m shm.train
+python -m shm.train        # saved in data/runs/default. Continue a stopped run with --resume
+python -m shm.train --config medium   # the settings in configs/medium.toml
 python -m shm.generate     # writes output/sample.musicxml
 python -m shm.eval
 ```
 
 ## Status
 
-- [x] Repo skeleton, resumable PDMX download
-- [x] Scaffold for every step: data, tokenizer, decoder, dataset, model, train, generate, eval
-- [ ] Run the tests and fix whatever breaks on real files
-- [ ] Round-trip check on Bach chorales and PDMX (score -> tokens -> score)
-- [ ] Filter to 4/4 pieces using `PDMX.csv`
+- [x] PDMX download, pieces, segments, tokens, train/validation/test split
+- [x] Round-trip check on PDMX (score -> tokens -> score)
+- [x] Model, training with resume, generating, comparing with real pieces
+- [ ] First real training run on the whole subset
+- [ ] 3/4, 2/4 and 6/8 in the note_row tokenizer
 - [ ] Header for control (key, time signature, instruments)
-- [ ] First training run, then compare with the real data using `eval.py`
 
-The scaffold assumes 4/4, at most 4 parts and the first 16 bars of each piece.
+For now: 4/4 only, at most 4 parts, and pieces are cut into segments of 8 to 16 bars in C major / A minor.

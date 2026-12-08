@@ -1,27 +1,13 @@
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import numpy as np
 
-from shm.config import MusicConfig
+from shm.config import Config
 from shm.data.piece import TICKS_PER_BEAT, Piece, ticks_per_bar
 
 
-@dataclass(frozen=True)
-class SegmentConfig:
-    """Which segments are good enough to train on. How big they can get is in MusicConfig."""
-    min_bars: int = 8            # drop leftovers shorter than this
-    min_notes: int = 16          # drop segments with fewer notes
-    max_off_grid: float = 0.05   # drop segments where a larger share of the notes starts off the grid (triplets)
-    time_signatures: tuple[tuple[int, int], ...] = ((4, 4),)   # cut around bars with any other. 2/2 counts as 4/4
-    to_c: bool = True            # move every segment to C major / A minor (see transpose_to_c)
-
-    def __post_init__(self):     # .toml and .json files have lists, not tuples
-        object.__setattr__(self, "time_signatures", tuple((n, d) for n, d in self.time_signatures))
-
-
-def cut_segments(piece: Piece, music: MusicConfig = MusicConfig(), config: SegmentConfig = SegmentConfig(),
-                 skipped: Counter | None = None) -> list[Piece]:
+def cut_segments(piece: Piece, config: Config = Config(), skipped: Counter | None = None) -> list[Piece]:
     """Cut a piece into short pieces that each start at tick 0, and drop the ones we do not want to train on.
 
     Example with 4/4 only: 40 bars of 4/4, one bar of 2/4, 20 bars of 4/4 -> segments of 16, 16, 8, and 16 bars.
@@ -33,9 +19,9 @@ def cut_segments(piece: Piece, music: MusicConfig = MusicConfig(), config: Segme
 
     segments = []
     for first, last in find_stretches(piece.bars, config.time_signatures, skipped):
-        for begin in range(first, last, music.max_bars):
-            segment = take_bars(piece, begin, min(begin + music.max_bars, last))
-            reason = why_skip(segment, n_parts, music, config)
+        for begin in range(first, last, config.max_bars):
+            segment = take_bars(piece, begin, min(begin + config.max_bars, last))
+            reason = why_skip(segment, n_parts, config)
             if reason:
                 skipped[reason] += len(segment.bars)
             else:
@@ -86,15 +72,15 @@ def take_bars(piece: Piece, first: int, last: int) -> Piece:
                    pitch=piece.pitch[inside], bars=bars, keys=keys)
 
 
-def why_skip(segment: Piece, n_parts: int, music: MusicConfig, config: SegmentConfig) -> str | None:
+def why_skip(segment: Piece, n_parts: int, config: Config) -> str | None:
     """The reason to drop this segment, or None to keep it. n_parts: how many parts the whole piece has."""
-    if n_parts > music.max_parts:
+    if n_parts > config.max_parts:
         return "too many parts"
     if len(segment.bars) < config.min_bars:
         return "too few bars"
     if len(segment.pitch) < max(config.min_notes, 1):
         return "too few notes"
-    off_grid = segment.start % (TICKS_PER_BEAT // music.slots_per_beat) != 0
+    off_grid = segment.start % (TICKS_PER_BEAT // config.slots_per_beat) != 0
     if off_grid.mean() > config.max_off_grid:
         return "off the grid"
     return None

@@ -1,0 +1,5 @@
+# The default model (0.9M parameters), trained like medium.toml.
+batch_size = 64
+lr = 0.0005
+warmup_steps = 300
+epochs = 30

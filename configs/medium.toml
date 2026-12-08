@@ -1,0 +1,8 @@
+# First real run: 5M parameters on the whole rated_deduplicated subset.
+d_model = 256
+n_layers = 6
+dropout = 0.2
+batch_size = 64
+lr = 0.0005
+warmup_steps = 300
+epochs = 30

@@ -1,36 +1,23 @@
-"""Step 7: write a new piece.  Run:  python -m shm.generate   (makes output/sample.musicxml)"""
+"""Step 7: write a new piece.  Run:  python -m shm.generate   (makes output/sample.musicxml)
+      python -m shm.generate --run big --temperature 0.9      (another run from data/runs, safer choices)
+"""
+import argparse
 from pathlib import Path
-import torch
-from .config import SEQ_LEN, DATA_DIR
-from .model import SHM
-from shm.tokenizers.base import PAD_ROW, decode
-from .decoder import write_musicxml
+
+from shm.composer import Composer, write_musicxml
+from shm.config import DATA_DIR
 
 
-def load_model():
-    model = SHM()
-    model.load_state_dict(torch.load(DATA_DIR / "model.pt", map_location="cpu"))
-    return model.eval()
-
-
-@torch.no_grad()
-def generate_notes(model, temperature=1.0):
-    x = torch.tensor([[PAD_ROW]])                            # start with just the start row, shape (1,1,5)
-    for _ in range(SEQ_LEN - 1):
-        h = model.hidden(x)[:, -1]                           # vector summarising everything so far
-        row = []
-        for k in range(5):                                   # pick the 5 fields one after another
-            known = [torch.tensor([v]) for v in row]
-            probs = torch.softmax(model.field_logits(h, known, k) / temperature, dim=-1)
-            row.append(torch.multinomial(probs, 1).item())   # random pick, weighted by probability
-        if row[0] == PAD_ROW[0]:                             # model said "end of piece"
-            break
-        x = torch.cat([x, torch.tensor([[row]])], dim=1)
-    return decode(x[0].tolist())
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run", default="default", help="name of the run, a folder in data/runs")
+    parser.add_argument("--temperature", type=float, default=1.0, help="below 1 = safer, above 1 = wilder")
+    args = parser.parse_args()
+    piece = Composer.load(DATA_DIR / "runs" / args.run).compose(args.temperature)
+    Path("output").mkdir(exist_ok=True)
+    write_musicxml(piece, "output/sample.musicxml")
+    print("wrote output/sample.musicxml with", len(piece.pitch), "notes")
 
 
 if __name__ == "__main__":
-    notes = generate_notes(load_model())
-    Path("output").mkdir(exist_ok=True)
-    write_musicxml(notes, "output/sample.musicxml")
-    print("wrote output/sample.musicxml with", len(notes), "notes")
+    main()

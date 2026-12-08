@@ -1,0 +1,9 @@
+# 15M parameters
+d_model = 384
+n_layers = 8
+n_heads = 6
+dropout = 0.2
+batch_size = 64
+lr = 0.0003
+warmup_steps = 300
+epochs = 30
