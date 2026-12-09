@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH -J shm
+#SBATCH -A ealloc_ati-1-tran        # MTAT.06.055 Transformers course allocation
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:a100-40g:1
 #SBATCH -t 04:00:00
@@ -8,7 +9,7 @@
 #SBATCH --output=logs/%j.out
 
 module purge
-module load python/3.14.0
+module load python/3.14.5
 source .venv/bin/activate
 
 python -u -m shm.train "$@"
