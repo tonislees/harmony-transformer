@@ -37,11 +37,24 @@ class SHM(nn.Module):
             h = h + self.emb[j](v)
         return self.heads[k](h)
 
-    def loss(self, x, y):
-        """x = rows 0..T-1, y = rows 1..T (the next row). Sum of the 5 cross-entropies."""
+    def row_nll(self, x, y):
+        """Loss (in nats) for every target row: sum over the 5 fields. Shape (batch, time)."""
         h = self.hidden(x)
         total = 0
         for k in range(5):
             logits = self.field_logits(h, [y[..., j] for j in range(k)], k)
-            total = total + F.cross_entropy(logits.reshape(-1, logits.shape[-1]), y[..., k].reshape(-1))
+            total = total + F.cross_entropy(logits.transpose(1, 2), y[..., k], reduction="none")
         return total
+
+    def loss(self, x, y):
+        """x = rows 0..T-1, y = rows 1..T (the next row). Mean loss per note row.
+        Only notes and the first end row count; the padding after the end is ignored."""
+        nll = self.row_nll(x, y)
+        mask = target_mask(y)
+        return (nll * mask).sum() / mask.sum()
+
+
+def target_mask(y):
+    """1 for real note rows and the first PAD row (= "end of piece"), 0 for the padding after it."""
+    is_pad = (y[..., 0] == VOCAB[0] - 1).long()
+    return (is_pad.cumsum(dim=1) <= 1).float()

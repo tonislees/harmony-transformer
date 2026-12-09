@@ -77,7 +77,8 @@ src/shm/dataset.py         load many files into one cached tensor
 src/shm/model.py           the small transformer
 src/shm/train.py           training loop
 src/shm/generate.py        write a new piece
-src/shm/eval.py            validity and pitch class entropy
+src/shm/floor.py           floor models with no transformer (unigram, Markov) for comparison
+src/shm/eval.py            compare SHM, the floors and real held-out pieces (writes output/eval_results.md)
 tests/                     small tests for tokenizer, data, model, decoder
 docs/                      guide and figures
 data/                      datasets (not in git)
@@ -92,19 +93,32 @@ python scripts/download_pdmx.py csv mxl mid subset   # re-run after a failure, i
 cd data && tar -xzf mxl.tar.gz && cd ..
 python scripts/peek.py
 pytest -q tests
-python -m shm.train
+python -m shm.dataset      # builds the cache, prints how many files each filter dropped
+python -m shm.train        # prints train / held-out bits per note, keeps the best model
 python -m shm.generate     # writes output/sample.musicxml
-python -m shm.eval
+python -m shm.eval         # results table + sample scores + piano rolls in output/
 ```
+
+No PDMX download yet? Run everything on the 433 Bach chorales bundled with music21:
+`SHM_SOURCE=bach python -m shm.train` (same for dataset / eval). `SHM_EPOCHS` and `SHM_EVAL_N` change
+the number of epochs and generated pieces.
+
+## Baseline
+
+The baseline is SHM v0 (this scaffold, about 0.9M parameters) compared with two floor models that have
+no transformer and with real held-out pieces. 1 file in 10 is held out, chosen by a hash of the file name.
+If SHM does not get a lower held-out loss than the Markov floor, it is not learning. For the other
+metrics, closer to the real pieces is better.
 
 ## Status
 
 - [x] Repo skeleton, resumable PDMX download
 - [x] Scaffold for every step: data, tokenizer, decoder, dataset, model, train, generate, eval
-- [ ] Run the tests and fix whatever breaks on real files
-- [ ] Round-trip check on Bach chorales and PDMX (score -> tokens -> score)
-- [ ] Filter to 4/4 pieces using `PDMX.csv`
+- [x] Run the tests and fix whatever breaks (on Bach chorales)
+- [x] Round-trip check on Bach chorales (score -> tokens -> score): exact for all usable chorales
+- [x] 4/4 filter, pickup bars, off-grid filter, train / held-out split, padding left out of the loss
+- [x] Floor models and baseline evaluation; first training run on Bach chorales
+- [ ] Same on PDMX (needs the download)
 - [ ] Header for control (key, time signature, instruments)
-- [ ] First training run, then compare with the real data using `eval.py`
 
 The scaffold assumes 4/4, at most 4 parts and the first 16 bars of each piece.

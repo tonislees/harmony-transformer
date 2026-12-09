@@ -1,4 +1,4 @@
-"""Step 1: read a score file (.mxl) and turn it into a plain list of notes.
+"""Step 1: read a score file (.mxl / .musicxml) and turn it into a plain list of notes.
 
 One note = five numbers:  (part, bar, pos, pitch, dur)
   part  = which instrument (0 = first instrument, 1 = second, ...)
@@ -9,28 +9,57 @@ One note = five numbers:  (part, bar, pos, pitch, dur)
 
 The music21 library does the hard part: the XML only lists the notes in order, and music21
 adds up the lengths to work out when each note starts (its "offset", counted in beats).
+
+Pieces we cannot represent raise Skip(reason), so the dataset step can count why files were dropped.
 """
-from music21 import converter
-from .config import SLOTS_PER_BEAT, SLOTS_PER_BAR
+from music21 import converter, meter, note, chord, stream
+from .config import SLOTS_PER_BEAT, SLOTS_PER_BAR, MAX_PARTS, MAX_OFF_GRID
 
 
-def make_row(part_number, item, pitch):
-    """Turn one note (as music21 sees it) into our five numbers."""
-    start = round(float(item.offset) * SLOTS_PER_BEAT)                  # beats -> slots (1 beat = 4 slots)
-    length = max(1, round(float(item.quarterLength) * SLOTS_PER_BEAT))  # beats -> slots, at least 1
-    bar = start // SLOTS_PER_BAR                                        # whole bars before the start
-    pos = start % SLOTS_PER_BAR                                         # slots left over inside the bar
-    return (part_number, bar, pos, pitch.midi, length)
+class Skip(Exception):
+    """This piece does not fit our format. The message says why."""
+
+
+def on_grid(x):
+    return abs(x * SLOTS_PER_BEAT - round(x * SLOTS_PER_BEAT)) < 1e-6
+
+
+def pickup_shift(score):
+    """If the piece starts with a short pickup bar, shift everything right so bar lines land on bar starts."""
+    measures = score.parts[0].getElementsByClass(stream.Measure)
+    if not measures:
+        return 0.0
+    first = measures[0].highestTime
+    bar_len = SLOTS_PER_BAR / SLOTS_PER_BEAT
+    return bar_len - first if 0 < first < bar_len else 0.0
 
 
 def load_notes(path):
-    """Read one file and return a sorted list of (part, bar, pos, pitch, dur)."""
-    score = converter.parse(str(path))      # music21 reads the file and works out every note's start time
-    notes = set()                           # a set keeps each note only once (exact copies are dropped)
+    """Read one file and return a sorted list of (part, bar, pos, pitch, dur). Raises Skip."""
+    score = converter.parse(str(path))
+    sigs = {ts.ratioString for ts in score.recurse().getElementsByClass(meter.TimeSignature)}
+    if sigs != {"4/4"}:
+        raise Skip("not 4/4" if sigs else "no time signature")
+    if len(score.parts) > MAX_PARTS:
+        raise Skip(f"more than {MAX_PARTS} parts")
 
-    for part_number, part in enumerate(score.parts):       # one instrument at a time
-        for item in part.flatten().notes:                  # every note or chord of this instrument, in time order
-            for pitch in item.pitches:                     # a note has 1 pitch, a chord has several
-                notes.add(make_row(part_number, item, pitch))
-
+    shift = pickup_shift(score)
+    notes, off_grid, total = set(), 0, 0
+    for part_number, part in enumerate(score.parts):
+        flat = part.stripTies().flatten()                      # tied notes become one long note
+        for item in flat.getElementsByClass([note.Note, chord.Chord]):
+            if item.duration.isGrace or item.quarterLength == 0:
+                continue                                       # ornaments: dropped
+            start, length = float(item.offset) + shift, float(item.quarterLength)
+            total += 1
+            if not (on_grid(start) and on_grid(length)):
+                off_grid += 1                                  # e.g. triplets: rounded below
+            s = round(start * SLOTS_PER_BEAT)
+            d = max(1, round(length * SLOTS_PER_BEAT))
+            for p in item.pitches:
+                notes.add((part_number, s // SLOTS_PER_BAR, s % SLOTS_PER_BAR, p.midi, d))
+    if total == 0:
+        raise Skip("no notes")
+    if off_grid / total > MAX_OFF_GRID:
+        raise Skip("too many notes off the grid")
     return sorted(notes)
