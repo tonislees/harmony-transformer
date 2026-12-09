@@ -44,6 +44,21 @@ def test_stops_at_the_end_row_or_when_full():
         assert len(composer.compose().pitch) < SMALL.seq_len
 
 
+@pytest.mark.parametrize("format_name", ["note_row", "REMI", "BEAT"])
+def test_continues_a_piece(format_name):
+    """With a model that says "end" right away, only the start comes back. A start that is too long is an error."""
+    start = Piece(part=np.zeros(4, int), start=np.arange(4) * 480, duration=np.full(4, 480),
+                  pitch=np.array([60, 62, 64, 65]), bars=np.array([[0, 4, 4]]))
+    composer = make_composer(format_name)
+    with torch.no_grad():
+        composer.model.heads[0].bias[composer.tok.eos_row[0]] = 1000.0
+    assert composer.compose(start=start).pitch.tolist() == [60, 62, 64, 65]
+    long = Piece(part=np.zeros(40, int), start=np.arange(40) * 480, duration=np.full(40, 480),
+                 pitch=np.full(40, 60), bars=np.array([[i * 1920, 4, 4] for i in range(10)]))
+    with pytest.raises(ValueError):
+        composer.compose(start=long)
+
+
 def test_temperature_must_be_positive():
     with pytest.raises(ValueError):
         make_composer().compose(temperature=0)

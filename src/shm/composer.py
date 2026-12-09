@@ -35,15 +35,21 @@ class Composer:
         return cls(model, tok)
 
     @torch.no_grad()
-    def compose(self, temperature: float = 1.0) -> Piece:
+    def compose(self, temperature: float = 1.0, start: Piece | None = None) -> Piece:
         """Write one piece, row by row, until the model says it is over or the sequence is full.
 
         temperature: below 1 = safer and more repetitive, above 1 = wilder. Must be more than 0.
+        start: music to continue, it comes back as the first part of the piece. Does not work with MMM, which writes
+            the parts one after another.
         """
         if temperature <= 0:
             raise ValueError(f"temperature must be more than 0, got {temperature}")
         self.model.eval()                                    # no dropout
-        rows = torch.tensor([[self.tok.bos_row]], device=self.device)   # (1, time, n_fields)
+        first_rows = [self.tok.bos_row] if start is None else self.tok.encode(start)[:-1].tolist()   # no end row
+        if len(first_rows) >= self.model.config.seq_len:
+            raise ValueError(f"the start is too long: {len(first_rows)} rows, the model can handle "
+                             f"{self.model.config.seq_len}")
+        rows = torch.tensor([first_rows], device=self.device)   # (1, time, n_fields)
         while rows.shape[1] < self.model.config.seq_len:
             row = self.pick_row(rows, temperature)
             if row is None:
