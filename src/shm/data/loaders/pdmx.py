@@ -1,13 +1,19 @@
 import csv
+import warnings
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 from music21 import bar, converter, harmony, instrument, key, meter, spanner, stream
+from music21.musicxml.xmlObjects import MusicXMLWarning
 
 from shm.config import DATA_DIR
 from shm.data.loaders.base import PieceLoader
 from shm.data.piece import TICKS_PER_BEAT, Piece
+
+# music21 warns about every overfull bar, unknown instrument number and unreadable dynamic in messy scores.
+# They do not change the notes we keep, and they bury the progress in the log. Workers import this module too.
+warnings.filterwarnings("ignore", category=MusicXMLWarning)
 
 DRUM_CHANNEL = 9
 
