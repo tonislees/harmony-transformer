@@ -41,11 +41,15 @@ class SHM(nn.Module):
             h = h + self.emb[j](v)
         return self.heads[k](h)
 
-    def loss(self, x, y):
-        """x = rows 0..T-1, y = rows 1..T (the next row). Sum of one cross-entropy per field, padding does not count."""
+    def loss(self, x, y, reduction: str = "mean"):
+        """x = rows 0..T-1, y = rows 1..T (the next row). Sum of one cross-entropy per field, padding does not count.
+
+        reduction: "mean" = per row, the average of each field. "sum" = all rows added up, to divide by something else.
+        """
         h = self.hidden(x)
         total = 0
         for k, pad in enumerate(self.pad_row):
             logits = self.field_logits(h, [y[..., j] for j in range(k)], k)
-            total = total + F.cross_entropy(logits.flatten(0, 1), y[..., k].flatten(), ignore_index=pad)
+            total = total + F.cross_entropy(logits.flatten(0, 1), y[..., k].flatten(), ignore_index=pad,
+                                         reduction=reduction)
         return total

@@ -23,6 +23,7 @@ class SegmentDataset(Dataset[torch.Tensor]):
     def __init__(self, pieces: Iterable[Piece], tok: SymMusicTokenizer, config: Config):
         self.examples: list[torch.Tensor] = []
         self.skipped = Counter()   # how many bars were dropped and why, {reason: bars}
+        self.notes = 0             # in all examples together
         for piece in tqdm(pieces, desc="tokenizing"):
             for segment in cut_segments(piece, config, self.skipped):
                 rows = tok.encode(segment)
@@ -30,6 +31,7 @@ class SegmentDataset(Dataset[torch.Tensor]):
                     self.skipped[f"longer than {config.seq_len} rows"] += len(segment.bars)
                 else:
                     self.examples.append(torch.tensor(rows, dtype=torch.int32))
+                    self.notes += len(segment.pitch)
         if not self.examples:
             raise ValueError(f"no examples left, use more pieces. Skipped bars: {dict(self.skipped)}")
 

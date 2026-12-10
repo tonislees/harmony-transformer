@@ -60,3 +60,22 @@ def test_clash_share():
     assert clash_share(piece) == pytest.approx(2 / 3)
     piece.start[3:] += 1440                                                   # one after the other, never together
     assert math.isnan(clash_share(piece))
+
+
+def test_loss_per_note():
+    from shm.composer import Composer
+    from shm.config import Config
+    from shm.data.dataset import SegmentDataset
+    from shm.eval import loss_per_note
+    from shm.model import SHM
+    from shm.tokenizers.factory import make_tokenizer
+
+    config = Config(d_model=16, n_heads=2, n_layers=1, min_bars=1, min_notes=1)
+    tok = make_tokenizer(config)
+    composer = Composer(SHM(tok.vocab_sizes, tok.pad_row, config).eval(), tok)   # eval: no dropout
+    data = SegmentDataset([make_piece([60, 62, 64, 65] * 4)], tok, config)
+    assert data.notes == 16
+    rows = sum(len(e) - 1 for e in data.examples)                  # every row but the first is predicted
+    x, y = data[0][None, :-1].long(), data[0][None, 1:].long()
+    per_row = composer.model.loss(x, y).item()                      # one example, so no padding
+    assert loss_per_note(composer, data) == pytest.approx(per_row * rows / 16, rel=1e-4)

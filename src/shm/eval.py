@@ -1,19 +1,25 @@
 """Step 8: check what a trained model writes.  Run:  python -m shm.eval
       python -m shm.eval --run big --pieces 50 --temperature 0.9
+The results are printed and saved in data/runs/<run>/eval.json.
 
 To add a measurement: write a function Piece -> float and add it to METRICS. NaN = not possible for this piece.
 """
 import argparse
+import json
 import tempfile
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
+import torch
 from music21 import converter
+from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from shm.composer import Composer, write_musicxml
 from shm.config import DATA_DIR, Config
+from shm.data.dataset import SegmentDataset, make_batch
 from shm.data.piece import TICKS_PER_BEAT, Piece
 from shm.data.piece_store import PieceStore
 from shm.data.segments import cut_segments
@@ -116,6 +122,21 @@ def average_metrics(pieces: list[Piece]) -> dict[str, float]:
     return averages
 
 
+@torch.no_grad()
+def loss_per_note(composer: Composer, data: SegmentDataset, batch_size: int = 32) -> float:
+    """The loss on all of data, divided by its number of notes (not rows), so that tokenizers can be compared.
+
+    REMI needs about 4 tokens per note and note_row 1 row, so their losses per row are not comparable.
+    """
+    composer.model.eval()                                                   # no dropout
+    loader = DataLoader(data, batch_size, collate_fn=partial(make_batch, pad_row=composer.tok.pad_row))
+    total = 0.0
+    for batch in tqdm(loader, desc="loss", leave=False):
+        batch = batch.to(composer.device)
+        total += composer.model.loss(batch[:, :-1], batch[:, 1:], reduction="sum").item()
+    return total / data.notes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", default="default", help="name of the run, a folder in data/runs")
@@ -125,17 +146,23 @@ def main():
 
     folder = DATA_DIR / "runs" / args.run
     composer = Composer.load(folder)
-    generated = [composer.compose(args.temperature) for _ in tqdm(range(args.pieces), desc="composing", leave=False)]
     store = PieceStore(DATA_DIR / "pieces/pdmx")
     config = Config.load(folder / "config.json")
+    validation_loss = loss_per_note(composer, SegmentDataset(split_pieces(store, "validation"), composer.tok, config))
+    generated = [composer.compose(args.temperature) for _ in tqdm(range(args.pieces), desc="composing", leave=False)]
     real = [segment for piece in split_pieces(store, "test")      # music the model has never seen
             for segment in cut_segments(piece, config)]
 
-    print(f"valid: {sum(map(is_valid, generated))} of {len(generated)} generated pieces")
+    valid = sum(map(is_valid, generated)) / len(generated)
+    generated_averages, real_averages = average_metrics(generated), average_metrics(real)
+    print(f"validation loss per note: {validation_loss:.3f}")
+    print(f"valid: {valid:.2f} of {len(generated)} generated pieces")
     print(f"{'':24}{'generated':>10}{'real':>10}")
-    real_averages = average_metrics(real)
-    for name, value in average_metrics(generated).items():
+    for name, value in generated_averages.items():
         print(f"{name:24}{value:10.2f}{real_averages[name]:10.2f}")
+    results = {"validation loss per note": validation_loss, "valid": valid, "pieces": args.pieces,
+               "temperature": args.temperature, "generated": generated_averages, "real": real_averages}
+    (folder / "eval.json").write_text(json.dumps(results, indent=2))
 
 
 if __name__ == "__main__":

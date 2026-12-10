@@ -1,0 +1,12 @@
+# The REMI baseline: the medium model and training, only the tokenizer differs.
+# REMI needs about 3.8 tokens per note (note_row: 1), so seq_len grows from 512 to 1536.
+# On the local subset every validation segment fits in 1536 (longest 1176), 92% fit in 1024.
+tokenizer = "REMI"
+seq_len = 1536
+d_model = 256
+n_layers = 6
+dropout = 0.2
+batch_size = 64
+lr = 0.0005
+warmup_steps = 300
+epochs = 30
