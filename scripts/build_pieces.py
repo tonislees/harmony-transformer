@@ -14,7 +14,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--subset", default="rated_deduplicated")
     parser.add_argument("--max-files", type=int, help="default: all")
-    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 1) - 2),
+    parser.add_argument("--workers", type=int, default=max(1, (os.process_cpu_count() or 1) - 1),
                         help="how many scores to read at the same time, default: %(default)s")
     args = parser.parse_args()
     folder = DATA_DIR / "pieces/pdmx"
